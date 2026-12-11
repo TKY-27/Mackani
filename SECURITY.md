@@ -1,25 +1,18 @@
-# Security policy
+# Security Policy
 
-## Scope
+## Scope and Server Boundaries
 
-Mackani loads local binary model files and runs a local HTTP server. Reports about the Rust model reader, engine, CLI, HTTP server or native app belong here.
+Mackani memory-maps local `.yskn` model files read-only and serves a single-user local HTTP API. Issues in the Rust container reader, inference engine, CLI, HTTP server, or native macOS app are in scope.
 
-The server binds to loopback by default. A non-loopback bind is refused without an API key. `--api-key` enables bearer-key authentication; `/health` does not require a key.
+- **Bind and authentication**: `mackani serve` binds to `127.0.0.1` by default and refuses non-loopback binds without an API key (`MACKANI_API_KEY` or `--api-key`; `/health` remains unauthenticated). Prefer `MACKANI_API_KEY` over `--api-key` so secrets do not appear in process argument listings.
+- **Origin checks**: On loopback binds, the server validates `Host` against the bound local authority and checks `Origin` and `Sec-Fetch-Site` on `POST` requests to block cross-site browser access. Keyed non-loopback binds bypass browser-origin checks and enforce bearer-key authentication instead.
+- **Resource bounds**: Request bodies, JSON depth/value counts, rendered prompt sizes, concurrent connections, pending memory, queue wait times, and streaming backpressure are strictly bounded, and only one inference request executes at a time; see [`crates/mackani-cli/README.md#security-and-transport-limits`](crates/mackani-cli/README.md#security-and-transport-limits). If the engine thread panics, the server exits immediately.
+- **Native app & file safety**: `Mackani.app` spawns its bundled server on an ephemeral loopback port with a fresh per-launch `MACKANI_API_KEY` and opens only `http`/`https` links from assistant replies. Only load model files from trusted sources, and never modify or replace mapped files while Mackani is running.
 
-On loopback, the server checks Host against the local address and bound port. For POST requests it checks any Origin and Sec-Fetch-Site headers to reject cross-site requests. A keyed non-loopback bind bypasses these Host/Origin/Fetch checks and still requires the key for the API. This distinction matters when choosing how to run it.
+## Non-Goals
 
-The server bounds request bodies, parsed JSON, prompt size, pending memory, connections and queue waits. It applies transport and streaming timeouts. One engine request runs at a time. See the [HTTP reference and exact limits](crates/mackani-cli/README.md#security-and-transport-limits).
+Mackani targets single-user local operation. Multi-tenant isolation, user accounts, built-in TLS, and direct exposure to the public internet are explicitly out of scope.
 
-Prefer the `MACKANI_API_KEY` environment variable to `--api-key`: command-line arguments are visible to other users of the machine. If the engine thread panics, the server process exits. The app starts its server on a free loopback port with a fresh key per launch and opens only `http` and `https` links from replies.
+## Reporting a Vulnerability
 
-Load model files from a source you trust. Do not change or replace them while Mackani is running; the engine maps them read only.
-
-## What is not a goal
-
-Mackani is intended for a local user. Multi-user isolation and exposure to the internet are not goals. It provides neither separate user accounts nor TLS. An API key does not provide user isolation. Do not expose the server directly to the internet.
-
-## Private reports
-
-Use GitHub's private vulnerability reporting for [TKY-27/Mackani](https://github.com/TKY-27/Mackani/security/advisories/new): open the repository's Security tab and choose “Report a vulnerability”. Do not put vulnerability details or credentials in a public issue.
-
-Include the affected version, model if relevant, reproduction steps and expected impact. Remove secrets and private data. There is no guaranteed acknowledgement, fix or support timeline.
+Use GitHub Private Vulnerability Reporting at [`TKY-27/Mackani/security/advisories/new`](https://github.com/TKY-27/Mackani/security/advisories/new). Never post exploit details or credentials in public issues. Include the affected version, model configuration (if relevant), minimal reproduction steps, and impact assessment; acknowledgement and fix timelines are best-effort.
